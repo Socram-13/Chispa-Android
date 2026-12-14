@@ -493,7 +493,9 @@ function drawWeather(dt) {
 // ---------- ciclo ----------
 let last = performance.now() / 1000;
 function loop() {
-  now = performance.now() / 1000; const dt = Math.min(.05, now - last); last = now;
+  const tn = performance.now() / 1000;
+  if (OVER && tn - last < 1 / 31) { requestAnimationFrame(loop); return; }   // en el celular basta con 30 cuadros por segundo
+  now = tn; const dt = Math.min(.05, now - last); last = now;
   if (cookie) cookieTick(dt);
   for (const e of elves) step(e, dt);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
