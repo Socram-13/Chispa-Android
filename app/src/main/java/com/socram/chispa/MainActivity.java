@@ -1,0 +1,125 @@
+package com.socram.chispa;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+// Pantalla de inicio: pide el permiso de "mostrar sobre otras apps" y prende o apaga a los duendes.
+public class MainActivity extends Activity {
+    TextView status;
+    Button main;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setBackgroundColor(Color.rgb(143, 198, 234));
+        int pad = (int) (24 * dp);
+        col.setPadding(pad, pad * 2, pad, pad);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_chispa);
+        col.addView(icon, new LinearLayout.LayoutParams((int) (120 * dp), (int) (120 * dp)));
+
+        TextView title = new TextView(this);
+        title.setText("Chispa");
+        title.setTextSize(40);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);
+        title.setGravity(Gravity.CENTER);
+        col.addView(title);
+
+        status = new TextView(this);
+        status.setTextSize(17);
+        status.setTextColor(Color.rgb(29, 36, 48));
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, (int) (12 * dp), 0, (int) (20 * dp));
+        col.addView(status);
+
+        main = button("");
+        col.addView(main);
+        Button stop = button("Guardar a los duendes");
+        stop.setOnClickListener(v -> { send(ChispaService.ACT_STOP); refresh(); });
+        col.addView(stop);
+        Button less = button("Quitar un duende");
+        less.setOnClickListener(v -> send(ChispaService.ACT_REMOVE));
+        col.addView(less);
+        Button villa = button("Villa: poner o quitar");
+        villa.setOnClickListener(v -> send(ChispaService.ACT_VILLA));
+        col.addView(villa);
+        Button wth = button("Cambiar clima (sol, lluvia, nieve)");
+        wth.setOnClickListener(v -> send(ChispaService.ACT_WEATHER));
+        col.addView(wth);
+
+        TextView help = new TextView(this);
+        help.setText("En la notificacion de Chispa tienes botones para darles una galleta, agregar un duende o guardarlos. Los duendes no estorban: tus toques pasan a traves de ellos.");
+        help.setTextSize(15);
+        help.setTextColor(Color.rgb(29, 36, 48));
+        help.setGravity(Gravity.CENTER);
+        help.setPadding(0, (int) (20 * dp), 0, 0);
+        col.addView(help);
+
+        setContentView(col);
+        main.setOnClickListener(v -> onMain());
+    }
+
+    Button button(String text) {
+        float dp = getResources().getDisplayMetrics().density;
+        Button bt = new Button(this);
+        bt.setText(text);
+        bt.setAllCaps(false);
+        bt.setTextSize(17);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) (52 * dp));
+        lp.topMargin = (int) (8 * dp);
+        bt.setLayoutParams(lp);
+        return bt;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    void refresh() {
+        if (!Settings.canDrawOverlays(this)) {
+            status.setText("Para que los duendes caminen encima de tus apps, Chispa necesita el permiso \"Mostrar sobre otras apps\".");
+            main.setText("Dar permiso");
+        } else {
+            status.setText("Listo. Los duendes caminan por la parte de abajo de la pantalla.");
+            main.setText("Sacar a los duendes");
+        }
+    }
+
+    void onMain() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+            requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
+        }
+        send(ChispaService.ACT_START);
+        moveTaskToBack(true);
+    }
+
+    void send(String action) {
+        Intent i = new Intent(this, ChispaService.class).setAction(action);
+        if (ChispaService.ACT_STOP.equals(action)) { startService(i); return; }
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+    }
+}
