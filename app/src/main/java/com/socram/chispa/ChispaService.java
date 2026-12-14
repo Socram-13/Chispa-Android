@@ -31,7 +31,7 @@ import android.webkit.WebView;
 // No recibe toques (se los pasa a la app de abajo); se controla desde la notificacion.
 public class ChispaService extends Service {
     static final String ACT_START = "start", ACT_STOP = "stop", ACT_COOKIE = "cookie", ACT_ADD = "add",
-            ACT_REMOVE = "remove", ACT_VILLA = "villa", ACT_WEATHER = "weather";
+            ACT_REMOVE = "remove", ACT_VILLA = "villa", ACT_WEATHER = "weather", ACT_GRID = "grid";
     static final String CHANNEL = "chispa";
     WindowManager wm;
     WebView web;
@@ -61,6 +61,7 @@ public class ChispaService extends Service {
             case ACT_REMOVE: js("chispa.remove()"); break;
             case ACT_VILLA: js("chispa.villa()"); break;
             case ACT_WEATHER: js("chispa.weather()"); break;
+            case ACT_GRID: js("chispa.grid(" + intent.getIntExtra("c", 4) + ", " + intent.getIntExtra("r", 5) + ")"); break;
         }
         return START_STICKY;
     }

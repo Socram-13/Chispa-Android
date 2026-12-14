@@ -18,7 +18,14 @@ import android.widget.TextView;
 // Pantalla de inicio: pide el permiso de "mostrar sobre otras apps" y prende o apaga a los duendes.
 public class MainActivity extends Activity {
     TextView status;
-    Button main;
+    Button main, grid;
+    // columnas x filas de iconos de la pantalla de inicio (para que los duendes se paren sobre ellos)
+    static final int[][] GRIDS = { { 4, 5 }, { 4, 6 }, { 5, 5 }, { 5, 6 }, { 4, 4 }, { 5, 4 } };
+
+    void showGrid() {
+        int[] g = GRIDS[getPreferences(MODE_PRIVATE).getInt("grid", 0)];
+        grid.setText("Iconos de tu pantalla: " + g[0] + " columnas x " + g[1] + " filas");
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -64,9 +71,19 @@ public class MainActivity extends Activity {
         Button wth = button("Cambiar clima (sol, lluvia, nieve)");
         wth.setOnClickListener(v -> send(ChispaService.ACT_WEATHER));
         col.addView(wth);
+        grid = button("");
+        grid.setOnClickListener(v -> {
+            int i = (getPreferences(MODE_PRIVATE).getInt("grid", 0) + 1) % GRIDS.length;
+            getPreferences(MODE_PRIVATE).edit().putInt("grid", i).apply();
+            showGrid();
+            Intent it = new Intent(this, ChispaService.class).setAction(ChispaService.ACT_GRID).putExtra("c", GRIDS[i][0]).putExtra("r", GRIDS[i][1]);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it);
+        });
+        col.addView(grid);
+        showGrid();
 
         TextView help = new TextView(this);
-        help.setText("En la notificacion de Chispa tienes botones para darles una galleta, agregar un duende o guardarlos. Toca un duende para darle una orden o arrastralo con el dedo; lo demas de la pantalla funciona normal.");
+        help.setText("Los duendes trepan por las orillas y saltan sobre los iconos; ajusta las columnas y filas para que coincidan con tu pantalla de inicio. En la notificacion de Chispa tienes botones para darles una galleta, agregar un duende o guardarlos. Toca un duende para darle una orden o arrastralo con el dedo; lo demas de la pantalla funciona normal.");
         help.setTextSize(15);
         help.setTextColor(Color.rgb(29, 36, 48));
         help.setGravity(Gravity.CENTER);
