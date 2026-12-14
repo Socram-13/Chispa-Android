@@ -8,6 +8,6 @@ Duendes de pixel art que caminan por la parte de abajo de la pantalla, encima de
 2. Abrela; si Android lo pide, permite instalar apps de esta fuente.
 3. Abre Chispa, da el permiso "Mostrar sobre otras apps" y toca **Sacar a los duendes**.
 
-Los controles (galleta, agregar duende, guardar) estan en la notificacion. Tus toques pasan a traves de los duendes.
+Toca un duende para darle una orden o arrastralo. Galleta, agregar duende y guardar estan en la notificacion.
 
 Cada cambio que se sube a `main` vuelve a compilar el APK automaticamente (GitHub Actions).

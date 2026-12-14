@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         col.addView(wth);
 
         TextView help = new TextView(this);
-        help.setText("En la notificacion de Chispa tienes botones para darles una galleta, agregar un duende o guardarlos. Los duendes no estorban: tus toques pasan a traves de ellos.");
+        help.setText("En la notificacion de Chispa tienes botones para darles una galleta, agregar un duende o guardarlos. Toca un duende para darle una orden o arrastralo con el dedo; lo demas de la pantalla funciona normal.");
         help.setTextSize(15);
         help.setTextColor(Color.rgb(29, 36, 48));
         help.setGravity(Gravity.CENTER);

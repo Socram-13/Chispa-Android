@@ -504,6 +504,7 @@ function loop() {
   if (cookie && !cookie.hide) drawCookie(cookie);
   if (cookie && cookie.phase === 2) drawFight(cookie);
   drawWeather(dt);
+  reportHits();
   requestAnimationFrame(loop);
 }
 
@@ -514,41 +515,58 @@ function elfAt(x, y) {
   for (let i = elves.length - 1; i >= 0; i--) { const e = elves[i]; if (e.hidden) continue; if (Math.abs(x - e.x) < 11 * S && y > ground + e.y - 24 * S && y < ground + e.y + 2) return e; }
   return null;
 }
-cv.addEventListener('pointerdown', ev => {
+function pDown(x, y) {
   closeMenu();
-  const x = ev.clientX, y = ev.clientY;
-  if (cookie && !cookie.hide && cookie.phase <= 1 && Math.abs(x - cookie.x) < 10 * S && y > cookie.y - 14 * S && y < cookie.y + 4) { grab = { k: 'cookie', dx: cookie.x - x, dy: cookie.y - y }; cookie.drag = true; cookie.landed = false; cv.setPointerCapture(ev.pointerId); return; }
+  if (cookie && !cookie.hide && cookie.phase <= 1 && Math.abs(x - cookie.x) < 10 * S && y > cookie.y - 14 * S && y < cookie.y + 4) { grab = { k: 'cookie', dx: cookie.x - x, dy: cookie.y - y }; cookie.drag = true; cookie.landed = false; return true; }
   const e = elfAt(x, y);
-  if (e) { grab = { k: 'elf', e, x0: x, y0: y, moved: false }; cv.setPointerCapture(ev.pointerId); }
-});
-cv.addEventListener('pointermove', ev => {
+  if (e) { grab = { k: 'elf', e, x0: x, y0: y, moved: false }; return true; }
+  return false;
+}
+function pMove(x, y) {
   if (!grab) return;
-  const x = ev.clientX, y = ev.clientY;
-  if (grab.k === 'cookie') { cookie.x = Math.max(10, Math.min(W - 10, x + grab.dx)); cookie.y = Math.min(ground, y + grab.dy); return; }
+  if (grab.k === 'cookie') { cookie.x = Math.max(10, Math.min(W - 10, x + grab.dx)); cookie.y = Math.max(14 * S, Math.min(ground, y + grab.dy)); return; }
   const e = grab.e;
   if (!grab.moved && Math.hypot(x - grab.x0, y - grab.y0) > 8) {
     grab.moved = true; e.drag = true;
     if (cookie) { cookie.goers = cookie.goers.filter(o => o !== e); cookie.claims = cookie.claims.filter(o => o !== e); }
     if (e.pair) { e.pair.pair = null; e.pair = null; }
-    const h = houseOf(e); set(e, 'held', 99, 'scared');
+    e.hidden = false; set(e, 'held', 99, 'scared');
   }
-  if (e.drag) { e.x = Math.max(10, Math.min(W - 10, x)); e.y = Math.min(0, y + 12 * S - ground); }
-});
-function release(ev) {
+  if (e.drag) { e.x = Math.max(10, Math.min(W - 10, x)); e.y = Math.max(-ground + 26 * S, Math.min(0, y + 12 * S - ground)); }
+}
+function release() {
   if (!grab) return;
   if (grab.k === 'cookie') { cookie.drag = false; cookie.vy = 0; }
   else if (grab.moved) { const e = grab.e; e.drag = false; e.vy = 1; if (e.y >= 0) { e.vy = 0; next(e); } }
+  else if (OVER && window.Android) Android.menu(grab.e.id, JSON.stringify(ACTIONS.map(a => a[0]).concat(['Darle una galleta'])));
   else openMenu(grab.e);
   grab = null;
 }
+cv.addEventListener('pointerdown', ev => { if (pDown(ev.clientX, ev.clientY)) cv.setPointerCapture(ev.pointerId); });
+cv.addEventListener('pointermove', ev => pMove(ev.clientX, ev.clientY));
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+function doAct(e, i) {
+  if (i >= ACTIONS.length) { giveCookie(e.x + e.dir * 40 * S); set(e, 'wave', 1.2); return; }
+  if (busyCookie(e)) return;
+  if (e.pair) { e.pair.pair = null; e.pair = null; }
+  e.hidden = false; ACTIONS[i][1](e);
+}
+// zonas tocables para la app de Android (la ventana grande no recibe toques)
+let hitsAt = 0, hitsSig = '';
+function reportHits() {
+  if (!OVER || !window.Android || now - hitsAt < .1) return;
+  hitsAt = now;
+  const L = [];
+  for (const e of elves) if (!e.hidden || e.drag) L.push([Math.round(e.x - 11 * S), Math.round(ground + e.y - 24 * S), Math.round(22 * S), Math.round(26 * S)]);
+  if (cookie && !cookie.hide && cookie.phase <= 1) L.push([Math.round(cookie.x - 9 * S), Math.round(cookie.y - 14 * S), Math.round(18 * S), Math.round(16 * S)]);
+  const sig = JSON.stringify(L); if (sig !== hitsSig || grab) { hitsSig = sig; Android.hits(sig); }
+}
 
 const ACTIONS = [['Bailar', e => set(e, 'dance', rnd(5, 8), Math.random() < .5 ? 'dance' : 'danceBack')], ['Saludar', e => set(e, 'wave', 1.2)],
   ['Tropezarse', e => set(e, 'trip', 2.4)], ['Ejercicio', e => set(e, 'exercise', 4)], ['Leer', e => set(e, 'read', 7)], ['Flauta', e => set(e, 'flute', 5)],
   ['Cafecito', e => set(e, 'coffee', 5)], ['Dormir', e => set(e, 'sleep', 15)], ['Pescar', e => goTo(e, e.x < W / 2 ? 24 : W - 24, 'goFish')],
   ['Gorro navide\u00f1o', e => { e.santa = e.santa && now < e.santa ? 0 : now + 120; set(e, 'wave', 1.2); }], ['Jugar con otro', e => { if (!trySocial(e)) set(e, 'sad', 2); }], ['Celebrar', e => set(e, 'celebrate', 2.5)]];
 function openMenu(e) {
-  if (busyCookie(e) || e.st === 'build') { }
   menu.innerHTML = ACTIONS.map((a, i) => `<button data-i="${i}">${a[0]}</button>`).join('') + '<button class="c" data-i="g">Darle una galleta</button>';
   menu.classList.add('show');
   const r = menu.getBoundingClientRect();
@@ -557,8 +575,7 @@ function openMenu(e) {
   menu.style.left = left + 'px'; menu.style.top = top + 'px';
   menu.onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return;
-    if (b.dataset.i === 'g') { giveCookie(e.x + e.dir * 40 * S); set(e, 'wave', 1.2); }
-    else if (!busyCookie(e)) { if (e.pair) { e.pair.pair = null; e.pair = null; } e.hidden = false; ACTIONS[+b.dataset.i][1](e); }
+    doAct(e, b.dataset.i === 'g' ? ACTIONS.length : +b.dataset.i);
     closeMenu();
   };
 }
@@ -592,7 +609,7 @@ countEl.textContent = elves.length;
 layoutHouses(); syncVilla();
 addEventListener('resize', () => { resize(); layoutHouses(); for (const e of elves) e.x = Math.min(e.x, W - 20); });
 requestAnimationFrame(loop);
-window.chispa = { cookie: () => giveCookie(rnd(W * .25, W * .75)), add: () => setCount(elves.length + 1), remove: () => setCount(elves.length - 1), villa: () => vb.onclick(), weather: () => wb.onclick() };
+window.chispa = { touch: (k, x, y) => { if (k === 'down') pDown(x, y); else if (k === 'move') pMove(x, y); else release(); }, act: (id, i) => { const e = elves.find(o => o.id === id); if (e) doAct(e, i); }, cookie: () => giveCookie(rnd(W * .25, W * .75)), add: () => setCount(elves.length + 1), remove: () => setCount(elves.length - 1), villa: () => vb.onclick(), weather: () => wb.onclick() };
 }
 </script>
 </body>
