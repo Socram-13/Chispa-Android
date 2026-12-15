@@ -246,6 +246,7 @@ let drops = [];
 // ---------- logica por cuadro ----------
 function step(e, dt) {
   if (e.drag) return;
+  if (now - e.t0 > 40 && !['sleep', 'inside', 'held', 'build', 'curl'].includes(e.st) && e.y === 0) { e.pair = null; next(e); return; }   // nadie se queda atorado
   if (e.st === 'climb') {
     e.y -= 38 * S * dt;
     if (baseY(e) + e.y <= e.climbTo) hopTo(e, platAt(e.side < 0 ? 0 : save.grid.c - 1, e.climbRow));
@@ -298,14 +299,14 @@ function step(e, dt) {
     return;
   }
   if (e.st === 'chase' || e.st === 'flee') {
-    const o = e.pair; if (!o || !['chase', 'flee'].includes(o.st) || now - e.t0 > e.dur) { next(e); return; }
+    const o = e.pair; if (!o || !['chase', 'flee'].includes(o.st) || now > (e.tagEnd || 0) || now - e.t0 > 8) { next(e); return; }
     if (e.st === 'flee') {
       if (Math.abs(e.tx - e.x) < 8) e.tx = e.tx < W / 2 ? W - 24 : 24;
       const d = e.tx - e.x; e.dir = Math.sign(d) || 1; e.x += Math.sign(d) * Math.min(Math.abs(d), 34 * S * dt);
     } else {
       const d = o.x - e.x; e.dir = Math.sign(d) || 1; e.x += Math.sign(d) * Math.min(Math.abs(d), 38 * S * dt);
       if (Math.abs(d) < 9 * S && now - e.t0 > 1.2) {     // te toque! ahora la traes tu
-        set(e, 'flee', 7 - (now - e.t0)); e.tx = e.x < W / 2 ? W - 24 : 24; set(o, 'chase', e.dur); o.t0 = now;
+        set(e, 'flee', 8); e.tx = e.x < W / 2 ? W - 24 : 24; set(o, 'chase', 8);   // el juego termina en tagEnd, no se reinicia
       }
     }
     return;
@@ -354,7 +355,7 @@ function startPair(a, b) {
   }
   if (act === 'tag') {                                   // la traes
     const ch = Math.random() < .5 ? a : b, fl = ch === a ? b : a;
-    set(ch, 'chase', 7); set(fl, 'flee', 7); fl.tx = fl.x < ch.x ? 24 : W - 24; return;
+    set(ch, 'chase', 7); set(fl, 'flee', 7); ch.tagEnd = fl.tagEnd = now + 7; fl.tx = fl.x < ch.x ? 24 : W - 24; return;
   }
   if (act === 'campfire') { const fx = (a.x + b.x) / 2; a.fire = b.fire = fx; for (const e of [a, b]) set(e, 'pair', rnd(15, 25), 'campsit'); return; }
   if (act === 'gift') { set(a, 'pair', 3, 'gift'); set(b, 'pair', 3, 'celebrate'); return; }
