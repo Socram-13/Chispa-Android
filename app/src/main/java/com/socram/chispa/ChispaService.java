@@ -14,7 +14,16 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.util.Base64;
 import android.view.ContextThemeWrapper;
+import java.util.HashMap;
+import java.util.HashSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -36,7 +45,8 @@ public class ChispaService extends Service {
     WindowManager wm;
     WebView web;
     final Handler ui = new Handler(Looper.getMainLooper());
-    final ArrayList<View> hitViews = new ArrayList<>();
+    final HashMap<String, Bitmap> sheets = new HashMap<>();
+    final HashMap<String, Sprite> sprites = new HashMap<>();
     float density;
     final int[] loc = new int[2];
 
@@ -95,43 +105,77 @@ public class ChispaService extends Service {
         wm.addView(web, lp);
     }
 
-    // ---- puente con la pagina: zonas tocables encima de cada duende y menu de acciones ----
+    // ---- puente con la pagina: cada duende/galleta/pelea es una ventanita solida que si recibe toques ----
+    // (la ventana grande de fondo no recibe toques, por eso Android la deja un poco transparente: ahi solo va la villa)
     class Bridge {
-        @JavascriptInterface public void hits(String json) { ui.post(() -> applyHits(json)); }
+        @JavascriptInterface public void sheet(String name, String dataUrl) {
+            try {
+                byte[] b = Base64.decode(dataUrl.substring(dataUrl.indexOf(',') + 1), Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
+                ui.post(() -> sheets.put(name, bmp));
+            } catch (Exception ignored) { }
+        }
+        @JavascriptInterface public void frame(String json) { ui.post(() -> applyFrame(json)); }
         @JavascriptInterface public void menu(int id, String names) { ui.post(() -> showMenu(id, names)); }
     }
 
-    void applyHits(String json) {
+    // una ventanita que dibuja un pedazo de una hoja de sprites, con pixeles nitidos
+    class Sprite extends View {
+        Bitmap bmp; final Rect src = new Rect(), dst = new Rect(); boolean flip;
+        final Paint paint = new Paint();
+        WindowManager.LayoutParams lp;
+        Sprite(Context c) { super(c); paint.setFilterBitmap(false); paint.setAntiAlias(false); }
+        @Override protected void onDraw(Canvas c) {
+            if (bmp == null) return;
+            dst.set(0, 0, getWidth(), getHeight());
+            if (flip) { c.save(); c.scale(-1, 1, getWidth() / 2f, 0); c.drawBitmap(bmp, src, dst, paint); c.restore(); }
+            else c.drawBitmap(bmp, src, dst, paint);
+        }
+    }
+
+    void applyFrame(String json) {
         if (web == null) return;
         try {
             JSONArray a = new JSONArray(json);
             web.getLocationOnScreen(loc);
-            while (hitViews.size() > a.length()) { View v = hitViews.remove(hitViews.size() - 1); try { wm.removeView(v); } catch (Exception ignored) { } }
+            HashSet<String> seen = new HashSet<>();
             for (int i = 0; i < a.length(); i++) {
                 JSONArray r = a.getJSONArray(i);
-                int x = loc[0] + (int) (r.getInt(0) * density), y = loc[1] + (int) (r.getInt(1) * density);
-                int w = Math.max(1, (int) (r.getInt(2) * density)), h = Math.max(1, (int) (r.getInt(3) * density));
-                if (i >= hitViews.size()) {
-                    View v = new View(this);
-                    v.setOnTouchListener(this::onHitTouch);
-                    WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h,
-                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                            PixelFormat.TRANSLUCENT);
-                    lp.gravity = Gravity.TOP | Gravity.START;
-                    lp.x = x; lp.y = y;
-                    wm.addView(v, lp);
-                    hitViews.add(v);
-                } else {
-                    View v = hitViews.get(i);
-                    WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-                    if (lp.x != x || lp.y != y || lp.width != w || lp.height != h) {
-                        lp.x = x; lp.y = y; lp.width = w; lp.height = h;
-                        wm.updateViewLayout(v, lp);
-                    }
+                String id = r.getString(0);
+                Bitmap bmp = sheets.get(r.getString(1));
+                if (bmp == null) continue;
+                seen.add(id);
+                int sx = r.getInt(2), sy = r.getInt(3), sw = r.getInt(4), sh = r.getInt(5);
+                double sc = r.getDouble(8) * density;
+                int x = loc[0] + (int) Math.round(r.getDouble(6) * density), y = loc[1] + (int) Math.round(r.getDouble(7) * density);
+                int w = Math.max(1, (int) Math.round(sw * sc)), h = Math.max(1, (int) Math.round(sh * sc));
+                boolean flip = r.getInt(9) == 1, touch = r.getInt(10) == 1;
+                Sprite sp = sprites.get(id);
+                if (sp == null) {
+                    sp = new Sprite(this);
+                    sp.setOnTouchListener(this::onHitTouch);
+                    int fl = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+                    if (!touch) fl |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+                    sp.lp = new WindowManager.LayoutParams(w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, fl, PixelFormat.TRANSLUCENT);
+                    sp.lp.gravity = Gravity.TOP | Gravity.START;
+                    sp.lp.x = x; sp.lp.y = y;
+                    sp.bmp = bmp; sp.src.set(sx, sy, sx + sw, sy + sh); sp.flip = flip;
+                    wm.addView(sp, sp.lp);
+                    sprites.put(id, sp);
+                    continue;
+                }
+                if (sp.lp.x != x || sp.lp.y != y || sp.lp.width != w || sp.lp.height != h) {
+                    sp.lp.x = x; sp.lp.y = y; sp.lp.width = w; sp.lp.height = h;
+                    wm.updateViewLayout(sp, sp.lp);
+                }
+                if (sp.bmp != bmp || sp.flip != flip || sp.src.left != sx || sp.src.top != sy || sp.src.width() != sw || sp.src.height() != sh) {
+                    sp.bmp = bmp; sp.flip = flip; sp.src.set(sx, sy, sx + sw, sy + sh); sp.invalidate();
                 }
             }
+            ArrayList<String> gone = new ArrayList<>();
+            for (String id : sprites.keySet()) if (!seen.contains(id)) gone.add(id);
+            for (String id : gone) { Sprite sp = sprites.remove(id); try { wm.removeView(sp); } catch (Exception ignored) { } }
         } catch (Exception ignored) { }
     }
 
@@ -165,8 +209,8 @@ public class ChispaService extends Service {
     }
 
     void removeOverlay() {
-        for (View v : hitViews) { try { wm.removeView(v); } catch (Exception ignored) { } }
-        hitViews.clear();
+        for (Sprite v : sprites.values()) { try { wm.removeView(v); } catch (Exception ignored) { } }
+        sprites.clear();
         if (web != null && wm != null) {
             try { wm.removeView(web); } catch (Exception ignored) { }
             web.destroy();
